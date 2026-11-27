@@ -1,0 +1,12 @@
+{
+  "name": "sasis-design",
+  "private": true,
+  "description": "Sasis Design - editor desain 2D/3D (Flow, Gudang, Rumah, Logo)",
+  "scripts": {
+    "bundle": "node tools/bundle.js",
+    "build": "node tools/bundle.js && node tools/mk_readable.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

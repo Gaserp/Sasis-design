@@ -1,0 +1,133 @@
+name: Cadangan database
+
+# Ekspor cadangan database Supabase (proyek "sasis-design") ke Artifacts repo ini.
+#   Otomatis : Selasa & Jumat sekitar 02:17 WIB (cron GitHub memakai UTC).
+#   Manual   : tab Actions > "Cadangan database" > Run workflow.
+# Penyiapan satu kali dan cara memulihkan: docs/CADANGAN.md
+on:
+  schedule:
+    - cron: "17 19 * * 1,4" # Senin & Kamis 19:17 UTC = Selasa & Jumat 02:17 WIB
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cadangan-database
+  cancel-in-progress: false
+
+jobs:
+  cadangan:
+    name: Ekspor cadangan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      SUPABASE_URL: https://bcppahkbdrexybpctxdp.supabase.co
+      # Kunci publishable memang publik (tertanam di aplikasi); hanya dipakai untuk "ping".
+      SUPABASE_PUBLISHABLE_KEY: sb_publishable_E047GGOso-FuW-CmrX2MWg_pL0qW66A
+      # RAHASIA: URI Session pooler beserta password. Dibuat sendiri di
+      # Settings > Secrets and variables > Actions (lihat docs/CADANGAN.md).
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      # Samakan versi mayor dengan Postgres di Supabase (saat ini 17).
+      PG_IMAGE: postgres:17
+    steps:
+      - name: Pastikan repo ini privat
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          private="$(gh api "repos/${GITHUB_REPOSITORY}" --jq .private)"
+          if [ "${private}" != "true" ]; then
+            echo "::error title=Repo harus privat::Cadangan berisi seluruh data proyek tim. Ubah repo menjadi Private (Settings > General > Danger Zone > Change visibility) lalu jalankan ulang."
+            exit 1
+          fi
+
+      - name: Pastikan secret SUPABASE_DB_URL ada
+        run: |
+          if [ -z "${SUPABASE_DB_URL}" ]; then
+            echo "::error title=Secret belum ada::Buat secret SUPABASE_DB_URL (Settings > Secrets and variables > Actions). Langkahnya ada di docs/CADANGAN.md."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: db
+
+      - name: Ping API (menjaga proyek Supabase gratis tidak ter-pause)
+        run: |
+          set -euo pipefail
+          code="$(curl -sS -o ping.json -w '%{http_code}' --max-time 30 \
+            --retry 3 --retry-delay 5 --retry-all-errors \
+            -X POST "${SUPABASE_URL}/rest/v1/rpc/sd_ping" \
+            -H "apikey: ${SUPABASE_PUBLISHABLE_KEY}" \
+            -H "Content-Type: application/json" -d '{}')"
+          echo "sd_ping: HTTP ${code} $(cat ping.json)"
+          if [ "${code}" != "200" ]; then
+            echo "::error title=Supabase tidak menjawab::HTTP ${code}. Jika proyek ter-pause, buka dashboard Supabase lalu klik Restore project."
+            exit 1
+          fi
+
+      - name: Ekspor cadangan
+        id: dump
+        run: |
+          set -euo pipefail
+          stamp="$(date -u +%Y%m%d-%H%M%SZ)"
+          echo "stamp=${stamp}" >> "${GITHUB_OUTPUT}"
+          mkdir -p out
+          docker pull --quiet "${PG_IMAGE}" > /dev/null
+          pgrun() {
+            docker run --rm -i -e SUPABASE_DB_URL -e PGCONNECT_TIMEOUT=30 \
+              -v "${PWD}/db:/db:ro" "${PG_IMAGE}" "$@"
+          }
+          # Perintah di dalam kutip tunggal (sh -c '...') diurai oleh shell di DALAM kontainer,
+          # bukan di runner, jadi $SUPABASE_DB_URL sengaja tidak diperluas di sini (SC2016).
+
+          # 1) Skema: struktur, izin, dan 23 fungsi RPC (bisa dijalankan sendiri di proyek kosong)
+          # shellcheck disable=SC2016
+          pgrun sh -c 'pg_dump "$SUPABASE_DB_URL" --schema-only --no-owner --schema=sasis --schema=public' \
+            | sed -E -e '/^CREATE SCHEMA public;$/d' -e '/^\\(un)?restrict /d' \
+            > "out/skema-${stamp}.sql"
+
+          # 2) Data: proyek, riwayat versi, komentar + nomor urut ID.
+          #    Sengaja TANPA tabel team (hash kode tim) dan sessions (hash token).
+          # shellcheck disable=SC2016
+          pgrun sh -c 'pg_dump "$SUPABASE_DB_URL" --data-only --column-inserts --rows-per-insert=50 -t sasis.projects -t sasis.versions -t sasis.comments -t sasis.comments_id_seq -t sasis.versions_id_seq' \
+            | gzip -9 > "out/data-${stamp}.sql.gz"
+
+          # 3) Ekspor JSON proyek aktif (terbaca tanpa Postgres)
+          # shellcheck disable=SC2016
+          pgrun sh -c 'psql "$SUPABASE_DB_URL" -X -q -A -t -v ON_ERROR_STOP=1 -f /db/export_proyek.sql' \
+            | gzip -9 > "out/proyek-${stamp}.json.gz"
+
+          # 4) Hitung isi database untuk ringkasan
+          # shellcheck disable=SC2016
+          counts="$(pgrun sh -c 'psql "$SUPABASE_DB_URL" -X -q -A -t -v ON_ERROR_STOP=1 -c "select (select count(*) from sasis.projects where deleted_at is null), (select count(*) from sasis.projects where deleted_at is not null), (select count(*) from sasis.versions), (select count(*) from sasis.comments)"')"
+
+          # 5) Periksa berkas sebelum diunggah (gagal di sini = job gagal, bukan cadangan kosong)
+          gzip -t "out/data-${stamp}.sql.gz" "out/proyek-${stamp}.json.gz"
+          grep -q 'CREATE TABLE sasis.projects' "out/skema-${stamp}.sql"
+          grep -q 'FUNCTION public.sd_project_save' "out/skema-${stamp}.sql"
+          test "$(zcat "out/data-${stamp}.sql.gz" | grep -c 'pg_catalog.setval')" -ge 2
+          zcat "out/proyek-${stamp}.json.gz" | jq -e 'type == "array"' > /dev/null
+
+          (cd out && sha256sum "skema-${stamp}.sql" "data-${stamp}.sql.gz" "proyek-${stamp}.json.gz" > SHA256SUMS.txt)
+
+          IFS='|' read -r n_aktif n_hapus n_versi n_komentar <<< "${counts}"
+          {
+            echo "### Cadangan ${stamp}"
+            echo
+            echo "- Proyek aktif: **${n_aktif}** (dihapus-lunak: ${n_hapus}), riwayat versi: ${n_versi}, komentar: ${n_komentar}"
+            echo
+            echo "| Berkas | Ukuran |"
+            echo "|---|---|"
+            for f in out/*; do echo "| $(basename "${f}") | $(du -h "${f}" | cut -f1) |"; done
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Unggah cadangan (Artifacts, disimpan 90 hari)
+        uses: actions/upload-artifact@v7
+        with:
+          name: cadangan-sasis-${{ steps.dump.outputs.stamp }}
+          path: out/
+          retention-days: 90
+          if-no-files-found: error
