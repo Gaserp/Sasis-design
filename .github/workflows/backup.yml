@@ -31,6 +31,22 @@ jobs:
       # Samakan versi mayor dengan Postgres di Supabase (saat ini 17).
       PG_IMAGE: postgres:17
     steps:
+      # Pertama dan tanpa secret: proyek Supabase gratis dijeda setelah 7 hari tanpa aktivitas.
+      # Ping ini tetap terkirim walau pencadangan belum disiapkan (secret belum dibuat).
+      - name: Ping API (menjaga proyek Supabase gratis tidak ter-pause)
+        run: |
+          set -euo pipefail
+          code="$(curl -sS -o "${RUNNER_TEMP}/ping.json" -w '%{http_code}' --max-time 30 \
+            --retry 3 --retry-delay 5 --retry-all-errors \
+            -X POST "${SUPABASE_URL}/rest/v1/rpc/sd_ping" \
+            -H "apikey: ${SUPABASE_PUBLISHABLE_KEY}" \
+            -H "Content-Type: application/json" -d '{}')"
+          echo "sd_ping: HTTP ${code} $(cat "${RUNNER_TEMP}/ping.json")"
+          if [ "${code}" != "200" ]; then
+            echo "::error title=Supabase tidak menjawab::HTTP ${code}. Jika proyek ter-pause, buka dashboard Supabase lalu klik Restore project."
+            exit 1
+          fi
+
       - name: Pastikan repo ini privat
         env:
           GH_TOKEN: ${{ github.token }}
@@ -53,20 +69,6 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: db
-
-      - name: Ping API (menjaga proyek Supabase gratis tidak ter-pause)
-        run: |
-          set -euo pipefail
-          code="$(curl -sS -o ping.json -w '%{http_code}' --max-time 30 \
-            --retry 3 --retry-delay 5 --retry-all-errors \
-            -X POST "${SUPABASE_URL}/rest/v1/rpc/sd_ping" \
-            -H "apikey: ${SUPABASE_PUBLISHABLE_KEY}" \
-            -H "Content-Type: application/json" -d '{}')"
-          echo "sd_ping: HTTP ${code} $(cat ping.json)"
-          if [ "${code}" != "200" ]; then
-            echo "::error title=Supabase tidak menjawab::HTTP ${code}. Jika proyek ter-pause, buka dashboard Supabase lalu klik Restore project."
-            exit 1
-          fi
 
       - name: Ekspor cadangan
         id: dump

@@ -10,7 +10,7 @@ Database cloud (Supabase, proyek `sasis-design`) dicadangkan otomatis oleh GitHu
 | Tempat | Tab **Actions**, pilih run, bagian **Artifacts** (`cadangan-sasis-<waktu>`). |
 | Lama simpan | 90 hari (batas GitHub), lalu terhapus otomatis. |
 | Isi | `skema-….sql`, `data-….sql.gz`, `proyek-….json.gz`, `SHA256SUMS.txt` |
-| Efek tambahan | Tiap run memanggil API Supabase, sehingga proyek gratis tidak ter-*pause* (jeda 7 hari tanpa aktivitas). |
+| Efek tambahan | Tiap run memanggil API Supabase paling awal, tanpa secret, sehingga proyek gratis tidak ter-*pause* (jeda 7 hari tanpa aktivitas). Ping tetap terkirim walau pencadangan belum disiapkan. |
 
 **Dicadangkan:** proyek (termasuk yang dihapus-lunak), riwayat versi, komentar, dan nomor urut ID.
 **Sengaja tidak:** kode tim dan sesi login perangkat (hanya berisi hash). Setelah pemulihan, kode tim dibuat ulang dan tiap perangkat masuk lagi.
@@ -31,7 +31,7 @@ Mengubah jadwal: edit baris `cron` di `backup.yml` (waktu dalam UTC; WIB = UTC+7
 |---|---|
 | Repo harus privat | Ubah repo menjadi Private (Settings, Danger Zone, Change visibility). |
 | Secret belum ada | Lakukan langkah 3 di atas. |
-| Supabase tidak menjawab | Proyek ter-pause. Buka dashboard Supabase, klik **Restore project**, jalankan ulang. |
+| Supabase tidak menjawab | Proyek ter-pause (gejala di aplikasi: halaman macet di "Membuka denah…"). Buka dashboard Supabase, klik **Restore project**, tunggu beberapa menit, lalu muat ulang aplikasi atau jalankan ulang workflow. |
 | `password authentication failed` | Password di secret salah atau belum di-encode. Perbarui secret. |
 | `Network is unreachable` | URI bukan Session pooler. Ambil ulang (langkah 2). |
 | `server version mismatch` | Supabase menaikkan versi Postgres. Samakan `PG_IMAGE` di `backup.yml`. |
