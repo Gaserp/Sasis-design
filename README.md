@@ -13,6 +13,10 @@ Editor desain 2D/3D untuk **Flow**, **Gudang**, **Rumah**, dan **Logo & Brand St
 | `logo/src/` | Sumber mesin Logo & Brand Studio (`e*.js` mesin, `s*.js` antarmuka, `pre.js` pra-skrip) |
 | `logo/dist/lg.min.js` | Hasil minify yang dipakai produksi (sha256 `784103585b91…`) |
 | `tools/bundle.js`, `tools/mk_readable.js` | Skrip build (Node 18+, tanpa dependensi) |
+| `tools/site.js`, `tools/serve.js` | Perakit situs dari sumber dan server pratinjau (`npm run dev`) |
+| `.devcontainer/` | Konfigurasi GitHub Codespaces: menyalakan pratinjau dev otomatis |
+| `docs/PRATINJAU.md` | Cara membuka dan memakai pratinjau dev di GitHub |
+| `tests/dev-smoke.js` | Uji asap server dan perakit situs (`npm test`) |
 | `tools/arsip-sandbox/`, `tests/sandbox/` | Skrip rilis dan uji browser dari ruang kerja pengembangan. Rujukan saja: jalur `/tmp/v11` masih tertanam dan butuh terser, acorn, three, opentype.js |
 | `deploy/` | `vercel.json` dan `build2*.js` yang dipakai deploy produksi saat ini |
 | `db/schema.sql` | Skema database Supabase lengkap (6 tabel, 25 fungsi, izin) |
@@ -28,6 +32,13 @@ npm run build      # -> dist/index.html + dist/lg.js (tanpa minify)
 ```
 
 Buka `dist/index.html` lewat server statis apa pun (mis. `npx serve dist`); mode 3D butuh WebGL. Hasil build identik byte-per-byte dengan berkas versi terbaca yang dibuat saat rilis v11 (produksi memakai HTML yang di-minify).
+
+## Cabang dan pratinjau dev
+
+- `main`: versi yang sudah disetujui dan dirilis ke produksi.
+- `dev`: pekerjaan yang sedang dikembangkan. Dilihat dulu lewat pratinjau GitHub Codespaces (privat, gratis dalam kuota akun), baru digabung ke `main` dan dirilis setelah disetujui.
+
+Cara membuka pratinjau: [docs/PRATINJAU.md](docs/PRATINJAU.md). Secara lokal: `npm run dev` lalu buka http://localhost:8080.
 
 ## Arsitektur singkat
 

@@ -1,0 +1,20 @@
+{
+  "name": "Sasis Design (pratinjau dev)",
+  "forwardPorts": [8080],
+  "portsAttributes": {
+    "8080": {
+      "label": "Sasis Design (pratinjau dev)",
+      "protocol": "http",
+      "onAutoForward": "openBrowserOnce"
+    }
+  },
+  "containerEnv": {
+    "SASIS_PULL": "30"
+  },
+  "postStartCommand": "nohup bash -c 'node tools/serve.js > /tmp/sasis-dev.log 2>&1 &'",
+  "customizations": {
+    "codespaces": {
+      "openFiles": ["docs/PRATINJAU.md"]
+    }
+  }
+}
