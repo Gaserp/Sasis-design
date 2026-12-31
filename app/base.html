@@ -5921,9 +5921,9 @@ async function applyTemplate(res, name) {
     pushHistory(); render(); zoomFitSoon();
     PL.pendingUndo = null;
     toast(cloudPending
-      ? \`Template "${name}" dimuat. Proyek sebelumnya tersimpan di perangkat; sinkron cloud tertunda.\`
-      : has ? \`Template "${name}" dimuat sebagai proyek baru. Proyek sebelumnya tetap tersimpan.\`
-        : \`Template "${name}" dimuat\`,
+      ? `Template "${name}" dimuat. Proyek sebelumnya tersimpan di perangkat; sinkron cloud tertunda.`
+      : has ? `Template "${name}" dimuat sebagai proyek baru. Proyek sebelumnya tetap tersimpan.`
+        : `Template "${name}" dimuat`,
       cloudPending ? '⚠' : '✓');
     return true;
   } catch (e) {
